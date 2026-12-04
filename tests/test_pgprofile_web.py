@@ -162,7 +162,13 @@ class DatabaseTests(unittest.TestCase):
         self.assertNotIn("password", captured_kwargs)
         self.assertEqual(
             executed[1][1],
-            ("local", start, end, comparison_start, comparison_end),
+            (
+                "local",
+                start.replace(second=59, microsecond=999999),
+                end.replace(second=59, microsecond=999999),
+                comparison_start.replace(second=59, microsecond=999999),
+                comparison_end.replace(second=59, microsecond=999999),
+            ),
         )
         self.assertNotIn(start.isoformat(), str(executed[1][0]))
         self.assertIn("get_diffreport", str(executed[1][0]))

@@ -353,6 +353,11 @@ def _valid_report_content(content: str) -> bool:
     return bool(content.strip()) and ("<html" in beginning or "<!doctype html" in beginning)
 
 
+def _end_of_minute(value: datetime) -> datetime:
+    """Treat a minute-precision form value as covering its entire minute."""
+    return value.replace(second=59, microsecond=999999)
+
+
 def generate_report(
     config: AppConfig,
     start: datetime,
@@ -365,6 +370,8 @@ def generate_report(
     """Run the installed single-repository pg_profile report function."""
     function = config.reports.function_for(validate_report_type(report_type))
     timeout = "%ds" % config.postgresql.statement_timeout_seconds
+    report_start = _end_of_minute(start)
+    report_end = _end_of_minute(end)
     try:
         with connect(**config.postgresql.connection_kwargs()) as connection:
             with connection.cursor() as cursor:
@@ -372,6 +379,8 @@ def generate_report(
                 if report_type == "differential":
                     if comparison_start is None or comparison_end is None:
                         raise InputError("Differential reports require a second interval.")
+                    report_comparison_start = _end_of_minute(comparison_start)
+                    report_comparison_end = _end_of_minute(comparison_end)
                     cursor.execute(
                         sql.SQL(
                             "SELECT {}(%s::name, tstzrange(%s, %s, '[)'), "
@@ -379,10 +388,10 @@ def generate_report(
                         ).format(sql.Identifier(*function)),
                         (
                             config.reports.server_name,
-                            start,
-                            end,
-                            comparison_start,
-                            comparison_end,
+                            report_start,
+                            report_end,
+                            report_comparison_start,
+                            report_comparison_end,
                         ),
                     )
                 else:
@@ -390,7 +399,7 @@ def generate_report(
                         sql.SQL(
                             "SELECT {}(%s::name, tstzrange(%s, %s, '[)'))"
                         ).format(sql.Identifier(*function)),
-                        (config.reports.server_name, start, end),
+                        (config.reports.server_name, report_start, report_end),
                     )
                 row = cursor.fetchone()
     except psycopg.errors.QueryCanceled as exc:
